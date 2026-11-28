@@ -30,3 +30,10 @@
       service:
         name: sysstat
         state: restarted
+    - name: reload postfix
+      service:
+        name: postfix
+        state: reloaded
+    - name: update rkhunter properties
+      command: rkhunter --propupd
+      changed_when: true
