@@ -20,8 +20,10 @@ filesystems:
     options: defaults
     owner: root
     group: "{{ backup_gid }}"
-    backup_owner: mrishab
-    backup_group: mrishab
+    # Backup directories are owned by the primary user (parameterized; no
+    # hardcoded personal usernames in tracked files).
+    backup_owner: "{{ primary_user }}"
+    backup_group: "{{ primary_user }}"
     raid:
       level: 5
       chunk_size: 512k

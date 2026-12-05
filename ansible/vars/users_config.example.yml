@@ -1,0 +1,30 @@
+---
+# System users configuration (tracked example)
+#
+# This file is a template. Run `make config` to copy it to the local,
+# git-ignored ansible/vars/users_config.yml, then fill in real values there.
+# Placeholders use the <your-...> convention and the playbook's assert
+# pre-tasks fail fast if any are left unfilled.
+
+# Your main account. Used to create the first entry of `users` below and as
+# the default owner/group for storage mounts and backup directories
+# (see tasks.yml).
+primary_user: "<your-username>"
+
+# SSH public key for the primary user (single line, e.g.
+# "ssh-ed25519 AAAA... you@example.com").
+primary_user_public_key: "<your-ssh-public-key>"
+
+# System users. The primary user is created from `primary_user`; add extra
+# accounts in the local users_config.yml if needed.
+users:
+  - name: "{{ primary_user }}"
+    public_key: "{{ primary_user_public_key }}"
+    groups:
+      - sudo
+      - docker
+  # Example additional user (define in ansible/vars/users_config.yml):
+  # - name: "alice"
+  #   groups:
+  #     - sudo
+  #     - docker

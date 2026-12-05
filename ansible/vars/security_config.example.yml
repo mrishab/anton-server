@@ -1,5 +1,9 @@
 ---
-# Security Configuration
+# Security Configuration (tracked example)
+#
+# This file is a template. Run `make config` to copy it to the local,
+# git-ignored ansible/vars/security_config.yml, then fill in real values there.
+
 ## SSH Configuration
 ssh_port: 22
 ssh_permit_root_login: "no"
@@ -35,5 +39,8 @@ security_packages:
   - ufw
   - unattended-upgrades
 
-# Unattended upgrades email notifications
-security_admin_email: "rishab.manocha@outlook.com"
+# Unattended upgrades email notifications. Must be a real address: the
+# playbook's assert pre-tasks reject a <your-...> placeholder or a value
+# without "@", so an invalid recipient fails fast instead of silently
+# misconfiguring unattended-upgrades.
+security_admin_email: "<your-admin-email>"

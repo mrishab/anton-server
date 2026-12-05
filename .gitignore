@@ -6,3 +6,10 @@ dist/
 launch.json
 .vagrant/
 **/secrets/*
+
+# Local Ansible config with real values, substituted from the tracked
+# *.example.yml templates by `make config`; never commit these.
+ansible/vars/users_config.yml
+ansible/vars/security_config.yml
+ansible/host_vars/*
+!ansible/host_vars/*.example.yml

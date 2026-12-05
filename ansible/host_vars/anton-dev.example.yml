@@ -1,0 +1,13 @@
+---
+# Per-host connection secrets (tracked example).
+#
+# Run `make config` to copy it to the local, git-ignored
+# ansible/host_vars/anton-dev.yml, then adjust if needed.
+#
+# Tracked inventory files must not carry credentials, so ansible_become_pass
+# lives here (Ansible auto-loads host_vars/<hostname>.yml). For the Vagrant
+# dev VM the default password is "vagrant" (set by the Vagrantfile); change
+# it here if you customized the VM password. Production hosts should get
+# their own host_vars/<hostname>.yml, or use `make deploy` which prompts
+# with --ask-become-pass.
+ansible_become_pass: "vagrant"

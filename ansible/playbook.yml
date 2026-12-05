@@ -11,6 +11,28 @@
     - vars/users_config.yml
 
   tasks:
+    - name: Fail fast on unfilled configuration placeholders
+      ansible.builtin.assert:
+        that:
+          - "primary_user is defined and primary_user | length > 0"
+          - "'<' not in primary_user"
+          - "primary_user_public_key is defined and primary_user_public_key | length > 0"
+          - "'<' not in primary_user_public_key"
+          - "users is defined and users | length > 0"
+          - "primary_user in (users | selectattr('name', 'defined') | map(attribute='name') | list)"
+          - "security_admin_email is defined and security_admin_email | length > 0"
+          - "security_admin_email is not match('<.*>')"
+          - "'@' in security_admin_email"
+        fail_msg: >-
+          Configuration incomplete: a required value is missing or still a
+          <your-...> placeholder. Run `make config` and edit the local
+          (git-ignored) files listed in the README "Configuration Setup"
+          section: ansible/vars/users_config.yml (primary_user,
+          primary_user_public_key), ansible/vars/security_config.yml
+          (security_admin_email), ansible/host_vars/<host>.yml (secrets).
+        success_msg: "Configuration validation passed"
+      tags: always
+
     - name: Include core tasks
       import_tasks: tasks.yml
 
