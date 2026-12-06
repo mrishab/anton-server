@@ -4,26 +4,35 @@
 # This file is a template. Run `make config` to copy it to the local,
 # git-ignored ansible/vars/security_config.yml, then fill in real values there.
 
-## SSH Configuration
+## SSH Configuration (Hardened + Post-Quantum Hybrid Key Exchange)
 ssh_port: 22
 ssh_permit_root_login: "no"
 ssh_password_authentication: "no"
 ssh_allow_groups: "admin sudo"
 ssh_challenge_response_authentication: "no"
 ssh_pubkey_authentication: "yes"
+ssh_max_auth_tries: 3
+ssh_login_grace_time: 30
+ssh_max_startups: "10:30:60"
+ssh_client_alive_interval: 300
+ssh_client_alive_count_max: 2
+# NIST FIPS 203 ML-KEM-768 + X25519 hybrid KEX (OpenSSH 9.9+), with sntrup761x25519 fallback
+ssh_kex_algorithms: "mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256"
+ssh_ciphers: "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com"
+ssh_macs: "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com"
 
-# UFW Firewall Rules - Restricted to SSH and Monitoring
+# UFW Firewall Rules - Default deny incoming; restrict Monitoring to loopback/private subnet
 ufw_default_incoming: "deny"
 ufw_default_outgoing: "allow"
 
 ufw_rules:
-  - { rule: "allow", port: "22", comment: "SSH" }
-  - { rule: "allow", port: "9100", comment: "Node Exporter" }
+  - { rule: "allow", port: "22", proto: "tcp", comment: "SSH" }
+  - { rule: "allow", port: "9100", proto: "tcp", from_ip: "127.0.0.1", comment: "Node Exporter (loopback/private only)" }
 
-# Fail2Ban Configuration
-fail2ban_bantime: "10m"
+# Fail2Ban Configuration (Hardened against AI-automated brute-force)
+fail2ban_bantime: "1h"
 fail2ban_findtime: "10m"
-fail2ban_maxretry: 6
+fail2ban_maxretry: 3
 
 # Fail2Ban Jails
 fail2ban_jails:

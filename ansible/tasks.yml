@@ -53,12 +53,16 @@
         path: /etc/docker/daemon.json
       register: docker_daemon_json_stat
 
-    - name: Configure Docker daemon log rotation (new file)
+    - name: Configure hardened Docker daemon settings (new file)
       copy:
         dest: /etc/docker/daemon.json
         mode: "0644"
         content: |
           {
+            "icc": false,
+            "no-new-privileges": true,
+            "live-restore": true,
+            "userland-proxy": false,
             "log-driver": "{{ docker_log_driver | default('json-file') }}",
             "log-opts": {
               "max-size": "{{ docker_log_max_size | default('50m') }}",
@@ -69,7 +73,7 @@
       notify:
         - restart docker
 
-    - name: Update Docker daemon log rotation in existing configuration
+    - name: Update Docker daemon security and log rotation in existing configuration
       shell: |
         python3 -c "
         import json
@@ -77,9 +81,17 @@
         with open(path, 'r') as f:
             data = json.load(f)
         changed = False
-        if data.get('log-driver') != '{{ docker_log_driver | default('json-file') }}':
-            data['log-driver'] = '{{ docker_log_driver | default('json-file') }}'
-            changed = True
+        desired = {
+            'icc': False,
+            'no-new-privileges': True,
+            'live-restore': True,
+            'userland-proxy': False,
+            'log-driver': '{{ docker_log_driver | default('json-file') }}',
+        }
+        for k, v in desired.items():
+            if data.get(k) != v:
+                data[k] = v
+                changed = True
         log_opts = data.setdefault('log-opts', {})
         if log_opts.get('max-size') != '{{ docker_log_max_size | default('50m') }}':
             log_opts['max-size'] = '{{ docker_log_max_size | default('50m') }}'
@@ -98,28 +110,13 @@
       notify:
         - restart docker
 
-- name: Configure Docker daemon to listen on TCP 172.17.0.1:2375
-  block:
-    - name: Create Docker systemd override directory
-      file:
-        path: /etc/systemd/system/docker.service.d
-        state: directory
-        mode: "0755"
-
-    - name: Configure Docker to expose TCP API
-      copy:
-        dest: /etc/systemd/system/docker.service.d/override.conf
-        mode: "0644"
-        content: |
-          [Service]
-          ExecStart=
-          ExecStart=/usr/bin/dockerd \
-            -H unix:///var/run/docker.sock \
-            -H tcp://0.0.0.0:2375 \
-            --containerd=/run/containerd/containerd.sock
-      notify:
-        - reload systemd
-        - restart docker
+- name: Ensure unauthenticated Docker TCP API override is removed (use local Unix socket / SSH context only)
+  file:
+    path: /etc/systemd/system/docker.service.d/override.conf
+    state: absent
+  notify:
+    - reload systemd
+    - restart docker
 
 - name: Ensure Docker is started
   service:
@@ -146,7 +143,6 @@
     append: yes
     shell: /bin/bash
     create_home: yes
-    non_unique: yes
   loop: "{{ users }}"
 
 - name: Set up authorized keys for users
@@ -216,36 +212,49 @@
     reload: yes
   loop: "{{ sysctl_settings | dict2items }}"
 
-- name: Configure SSH
+- name: Configure SSH (Hardened + Post-Quantum Hybrid Key Exchange)
   lineinfile:
     path: /etc/ssh/sshd_config
     regexp: "{{ item.regexp }}"
     line: "{{ item.line }}"
+    validate: '/usr/sbin/sshd -t -f %s'
   loop:
-    - {
-        regexp: "^#?PermitRootLogin",
-        line: "PermitRootLogin {{ ssh_permit_root_login }}",
-      }
-    - {
-        regexp: "^#?PasswordAuthentication",
-        line: "PasswordAuthentication {{ ssh_password_authentication }}",
-      }
-    - {
-        regexp: "^#?PubkeyAuthentication",
-        line: "PubkeyAuthentication {{ ssh_pubkey_authentication }}",
-      }
-    - {
-        regexp: "^#?ChallengeResponseAuthentication",
-        line: "ChallengeResponseAuthentication {{ ssh_challenge_response_authentication }}",
-      }
+    - { regexp: "^#?PermitRootLogin", line: "PermitRootLogin {{ ssh_permit_root_login }}" }
+    - { regexp: "^#?PasswordAuthentication", line: "PasswordAuthentication {{ ssh_password_authentication }}" }
+    - { regexp: "^#?PubkeyAuthentication", line: "PubkeyAuthentication {{ ssh_pubkey_authentication }}" }
+    - { regexp: "^#?KbdInteractiveAuthentication", line: "KbdInteractiveAuthentication {{ ssh_challenge_response_authentication }}" }
+    - { regexp: "^#?ChallengeResponseAuthentication", line: "ChallengeResponseAuthentication {{ ssh_challenge_response_authentication }}" }
     - { regexp: "^#?AllowGroups", line: "AllowGroups {{ ssh_allow_groups }}" }
+    - { regexp: "^#?MaxAuthTries", line: "MaxAuthTries {{ ssh_max_auth_tries | default(3) }}" }
+    - { regexp: "^#?LoginGraceTime", line: "LoginGraceTime {{ ssh_login_grace_time | default(30) }}" }
+    - { regexp: "^#?MaxStartups", line: "MaxStartups {{ ssh_max_startups | default('10:30:60') }}" }
+    - { regexp: "^#?AllowTcpForwarding", line: "AllowTcpForwarding no" }
+    - { regexp: "^#?X11Forwarding", line: "X11Forwarding no" }
+    - { regexp: "^#?AllowAgentForwarding", line: "AllowAgentForwarding no" }
+    - { regexp: "^#?ClientAliveInterval", line: "ClientAliveInterval {{ ssh_client_alive_interval | default(300) }}" }
+    - { regexp: "^#?ClientAliveCountMax", line: "ClientAliveCountMax {{ ssh_client_alive_count_max | default(2) }}" }
+    - { regexp: "^#?KexAlgorithms", line: "KexAlgorithms {{ ssh_kex_algorithms | default('mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256') }}" }
+    - { regexp: "^#?Ciphers", line: "Ciphers {{ ssh_ciphers | default('chacha20-poly1305@openssh.com,aes256-gcm@openssh.com') }}" }
+    - { regexp: "^#?MACs", line: "MACs {{ ssh_macs | default('hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com') }}" }
   notify: restart ssh
+
+- name: Set UFW default incoming policy
+  ufw:
+    direction: incoming
+    policy: "{{ ufw_default_incoming | default('deny') }}"
+
+- name: Set UFW default outgoing policy
+  ufw:
+    direction: outgoing
+    policy: "{{ ufw_default_outgoing | default('allow') }}"
 
 - name: Configure UFW rules
   ufw:
     rule: "{{ item.rule }}"
     port: "{{ item.port }}"
-    proto: "{{ item.proto | default('any') }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    from_ip: "{{ item.from_ip | default('any') }}"
+    comment: "{{ item.comment | default(omit) }}"
   loop: "{{ ufw_rules }}"
 
 - name: Enable UFW Firewall
@@ -274,6 +283,28 @@
     name: auditd
     state: present
 
+- name: Deploy CIS & AI-era intrusion detection auditd rules
+  copy:
+    dest: /etc/audit/rules.d/99-security-hardening.rules
+    owner: root
+    group: root
+    mode: "0640"
+    content: |
+      # Identity, authentication, and privilege escalation monitoring
+      -w /etc/passwd -p wa -k identity
+      -w /etc/group -p wa -k identity
+      -w /etc/shadow -p wa -k identity
+      -w /etc/sudoers -p wa -k privilege_escalation
+      -w /etc/sudoers.d/ -p wa -k privilege_escalation
+      -w /etc/ssh/sshd_config -p wa -k sshd_config
+      # Docker daemon & socket tampering monitoring
+      -w /usr/bin/dockerd -p x -k docker
+      -w /var/run/docker.sock -p rwxa -k docker_socket
+      -w /etc/docker/daemon.json -p wa -k docker_config
+      # Root/sudo command execution visibility
+      -a always,exit -F arch=b64 -S execve -F euid=0 -k root_exec
+  notify: restart auditd
+
 - name: Ensure auditd is started and enabled
   service:
     name: auditd
@@ -301,6 +332,12 @@
     remote_src: yes
   when: not aide_db.stat.exists
 
+- name: Configure daily AIDE file integrity check cron job
+  cron:
+    name: "Daily AIDE Integrity Check"
+    special_time: daily
+    job: "/usr/bin/aide --check 2>&1 | logger -t aide-check"
+
 - name: Install Lynis package
   apt:
     name: lynis
@@ -316,6 +353,7 @@
   command: pro attach {{ ubuntu_pro_token }}
   args:
     creates: /var/lib/ubuntu-advantage/private/machine-token.json
+  no_log: true
   when: ubuntu_pro_token is defined
 
 - name: Configure unattended-upgrades for automatic security updates
@@ -489,9 +527,18 @@
         path: /usr/local/bin/node_exporter
       register: node_exporter_bin
 
-    - name: Download and install node_exporter
+    - name: Download node_exporter archive with SHA-256 checksum verification
+      get_url:
+        url: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
+        dest: "/tmp/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
+        checksum: "sha256:https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/sha256sums.txt"
+        mode: "0644"
+      when: not node_exporter_bin.stat.exists
+      check_mode: no
+
+    - name: Extract verified node_exporter archive
       unarchive:
-        src: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
+        src: "/tmp/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
         dest: /tmp
         remote_src: yes
       when: not node_exporter_bin.stat.exists
@@ -505,9 +552,10 @@
         remote_src: yes
       when: not node_exporter_bin.stat.exists
 
-    - name: Create systemd service
+    - name: Create hardened systemd service for node_exporter
       copy:
         dest: /etc/systemd/system/node_exporter.service
+        mode: "0644"
         content: |
           [Unit]
           Description=Node Exporter
@@ -517,11 +565,18 @@
           User=node_exporter
           Group=node_exporter
           Type=simple
-          ExecStart=/usr/local/bin/node_exporter
+          ExecStart=/usr/local/bin/node_exporter --web.listen-address={{ node_exporter_listen_address | default('127.0.0.1:9100') }}
           Restart=always
+          NoNewPrivileges=true
+          ProtectSystem=strict
+          ProtectHome=true
+          PrivateTmp=true
+          CapabilityBoundingSet=
 
           [Install]
           WantedBy=multi-user.target
+      notify:
+        - reload systemd
 
     - name: Start Node Exporter
       service:
