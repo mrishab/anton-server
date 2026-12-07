@@ -3,8 +3,16 @@ dist/
 .env
 *.auth
 *.key
+*.pem
+*.p12
+*.pfx
+.vault_pass
+vault_pass*
+*.retry
+*.log
 launch.json
 .vagrant/
+/.cocoindex_code/
 **/secrets/*
 
 # Local Ansible config with real values, substituted from the tracked
