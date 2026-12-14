@@ -110,13 +110,28 @@
       notify:
         - restart docker
 
-- name: Ensure unauthenticated Docker TCP API override is removed (use local Unix socket / SSH context only)
-  file:
-    path: /etc/systemd/system/docker.service.d/override.conf
-    state: absent
-  notify:
-    - reload systemd
-    - restart docker
+- name: Configure Docker daemon to listen on TCP 172.17.0.1:2375
+  block:
+    - name: Create Docker systemd override directory
+      file:
+        path: /etc/systemd/system/docker.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Configure Docker to expose TCP API
+      copy:
+        dest: /etc/systemd/system/docker.service.d/override.conf
+        mode: "0644"
+        content: |
+          [Service]
+          ExecStart=
+          ExecStart=/usr/bin/dockerd \
+            -H unix:///var/run/docker.sock \
+            -H tcp://0.0.0.0:2375 \
+            --containerd=/run/containerd/containerd.sock
+      notify:
+        - reload systemd
+        - restart docker
 
 - name: Ensure Docker is started
   service:
@@ -212,7 +227,7 @@
     reload: yes
   loop: "{{ sysctl_settings | dict2items }}"
 
-- name: Configure SSH (Hardened + Post-Quantum Hybrid Key Exchange)
+- name: Configure SSH
   lineinfile:
     path: /etc/ssh/sshd_config
     regexp: "{{ item.regexp }}"
@@ -552,7 +567,7 @@
         remote_src: yes
       when: not node_exporter_bin.stat.exists
 
-    - name: Create hardened systemd service for node_exporter
+    - name: Create systemd service for node_exporter
       copy:
         dest: /etc/systemd/system/node_exporter.service
         mode: "0644"

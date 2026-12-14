@@ -1,4 +1,4 @@
 ---
-target_arch: "amd64"
-docker_repo_arch: "amd64"
-node_exporter_arch: "amd64"
+target_arch: "arm64"
+docker_repo_arch: "arm64"
+node_exporter_arch: "arm64"

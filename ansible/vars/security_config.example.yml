@@ -4,7 +4,7 @@
 # This file is a template. Run `make config` to copy it to the local,
 # git-ignored ansible/vars/security_config.yml, then fill in real values there.
 
-## SSH Configuration (Hardened + Post-Quantum Hybrid Key Exchange)
+## SSH Configuration
 ssh_port: 22
 ssh_permit_root_login: "no"
 ssh_password_authentication: "no"
@@ -29,7 +29,7 @@ ufw_rules:
   - { rule: "allow", port: "22", proto: "tcp", comment: "SSH" }
   - { rule: "allow", port: "9100", proto: "tcp", from_ip: "127.0.0.1", comment: "Node Exporter (loopback/private only)" }
 
-# Fail2Ban Configuration (Hardened against AI-automated brute-force)
+# Fail2Ban Configuration
 fail2ban_bantime: "1h"
 fail2ban_findtime: "10m"
 fail2ban_maxretry: 3
