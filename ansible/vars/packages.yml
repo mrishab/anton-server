@@ -31,7 +31,6 @@ system_packages:
   - sosreport
   - landscape-common
   - update-notifier-common
-  - motd-news-config
   - dctrl-tools
   - software-properties-common
   - fonts-ubuntu-console
@@ -88,19 +87,14 @@ system_packages:
   - cloud-initramfs-dyn-netconf
   - overlayroot
   - grub-legacy-ec2
-  - apport
 
   # Docker & Containers
   - docker-ce
   - docker-ce-cli
   - containerd.io
   - docker-buildx-plugin
-  - docker-compose
   - docker-compose-plugin
   # - kubelet
-
-  # Extra
-  - yt-dlp
 
   # Docker Prerequisites
   - apt-transport-https
