@@ -529,3 +529,33 @@
         state: started
         enabled: yes
       when: not ansible_check_mode
+
+    # Keeps magic-packet wake enabled across reboots so a soft-off host can be
+    # woken remotely (wakeonlan <MAC>). NOTE: the BIOS/UEFI "Wake on PCI-E
+    # device"/"Magic Packet" setting must also be enabled for wake-from-S5 —
+    # ethtool cannot change firmware state.
+    - name: Wake-on-LAN (opt-in per target via wake_on_lan vars)
+      when: wake_on_lan.enabled | default(false) | bool
+      block:
+        - name: Check current WoL state of {{ wake_on_lan.interface }}
+          command: "ethtool {{ wake_on_lan.interface }}"
+          register: wol_state
+          changed_when: false
+
+        - name: Deploy Wake-on-LAN systemd unit
+          template:
+            src: templates/wol.service.j2
+            dest: "/etc/systemd/system/wol-{{ wake_on_lan.interface }}.service"
+            mode: "0644"
+          notify: reload systemd
+
+        - name: Enable and start Wake-on-LAN unit
+          systemd:
+            name: "wol-{{ wake_on_lan.interface }}"
+            enabled: yes
+            state: started
+            daemon_reload: yes
+
+        - name: Enable magic-packet wake on the interface now
+          command: "ethtool -s {{ wake_on_lan.interface }} wol g"
+          when: "'Wake-on: d' in wol_state.stdout"

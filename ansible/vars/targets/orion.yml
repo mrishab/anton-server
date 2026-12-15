@@ -2,3 +2,11 @@
 target_arch: "amd64"
 docker_repo_arch: "amd64"
 node_exporter_arch: "amd64"
+
+# Wake-on-LAN: keep magic-packet wake enabled on the onboard NIC so a
+# soft-off/powered-down host can be woken remotely (e.g. `wakeonlan <MAC>`).
+# BIOS/UEFI "Wake on PCI-E device" (or equivalent) must also be enabled for
+# wake-from-S5 — ethtool cannot change firmware state.
+wake_on_lan:
+  enabled: true
+  interface: eno1
