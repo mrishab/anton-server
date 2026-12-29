@@ -48,65 +48,47 @@
         state: directory
         mode: "0755"
 
-    - name: Check if Docker daemon configuration exists
-      stat:
-        path: /etc/docker/daemon.json
-      register: docker_daemon_json_stat
-
-    - name: Configure hardened Docker daemon settings (new file)
-      copy:
-        dest: /etc/docker/daemon.json
-        mode: "0644"
-        content: |
-          {
-            "icc": false,
-            "no-new-privileges": true,
-            "live-restore": true,
-            "userland-proxy": false,
-            "log-driver": "{{ docker_log_driver | default('json-file') }}",
-            "log-opts": {
-              "max-size": "{{ docker_log_max_size | default('50m') }}",
-              "max-file": "{{ docker_log_max_file | default('3') }}"
-            }
-          }
-      when: not docker_daemon_json_stat.stat.exists
-      notify:
-        - restart docker
-
-    - name: Update Docker daemon security and log rotation in existing configuration
+    - name: Configure hardened Docker daemon settings and log rotation
       shell: |
-        python3 -c "
-        import json
+        python3 - <<'PYEOF'
+        import json, os
         path = '/etc/docker/daemon.json'
-        with open(path, 'r') as f:
-            data = json.load(f)
-        changed = False
+        if os.path.exists(path):
+            with open(path, 'r') as f:
+                data = json.load(f)
+        else:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            data = {}
+        changed = not os.path.exists(path)
         desired = {
             'icc': False,
             'no-new-privileges': True,
             'live-restore': True,
             'userland-proxy': False,
-            'log-driver': '{{ docker_log_driver | default('json-file') }}',
+            'log-driver': "{{ docker_log_driver | default('json-file') }}",
         }
         for k, v in desired.items():
             if data.get(k) != v:
                 data[k] = v
                 changed = True
         log_opts = data.setdefault('log-opts', {})
-        if log_opts.get('max-size') != '{{ docker_log_max_size | default('50m') }}':
-            log_opts['max-size'] = '{{ docker_log_max_size | default('50m') }}'
-            changed = True
-        if log_opts.get('max-file') != '{{ docker_log_max_file | default('3') }}':
-            log_opts['max-file'] = '{{ docker_log_max_file | default('3') }}'
-            changed = True
+        desired_log_opts = {
+            'max-size': "{{ docker_log_max_size | default('50m') }}",
+            'max-file': "{{ docker_log_max_file | default('3') }}",
+        }
+        for k, v in desired_log_opts.items():
+            if log_opts.get(k) != v:
+                log_opts[k] = v
+                changed = True
         if changed:
             with open(path, 'w') as f:
                 json.dump(data, f, indent=2)
+                f.write('\n')
+            os.chmod(path, 0o644)
             print('CHANGED')
-        "
+        PYEOF
       register: daemon_update_result
       changed_when: "'CHANGED' in daemon_update_result.stdout"
-      when: docker_daemon_json_stat.stat.exists
       notify:
         - restart docker
 

@@ -12,7 +12,6 @@ vault_pass*
 *.log
 launch.json
 .vagrant/
-/.cocoindex_code/
 **/secrets/*
 
 # Local Ansible config with real values, substituted from the tracked
