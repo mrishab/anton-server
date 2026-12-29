@@ -535,7 +535,7 @@
     # device"/"Magic Packet" setting must also be enabled for wake-from-S5 —
     # ethtool cannot change firmware state.
     - name: Wake-on-LAN (opt-in per target via wake_on_lan vars)
-      when: wake_on_lan.enabled | default(false) | bool
+      when: (wake_on_lan | default({})).enabled | default(false) | bool
       block:
         - name: Check current WoL state of {{ wake_on_lan.interface }}
           command: "ethtool {{ wake_on_lan.interface }}"
@@ -549,13 +549,10 @@
             mode: "0644"
           notify: reload systemd
 
-        - name: Enable and start Wake-on-LAN unit
+        - name: Enable and start (or restart on drift) Wake-on-LAN unit
           systemd:
             name: "wol-{{ wake_on_lan.interface }}"
             enabled: yes
-            state: started
+            state: "{{ 'restarted' if 'Wake-on: d' in (wol_state.stdout | default('')) else 'started' }}"
             daemon_reload: yes
-
-        - name: Enable magic-packet wake on the interface now
-          command: "ethtool -s {{ wake_on_lan.interface }} wol g"
-          when: "'Wake-on: d' in wol_state.stdout"
+          when: not ansible_check_mode
