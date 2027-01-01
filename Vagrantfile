@@ -25,10 +25,10 @@ Vagrant.configure("2") do |config|
   end
   
   # Network configuration
-  # Port forwarding for common services
-  config.vm.network "forwarded_port", guest: 22, host: 2222, id: "ssh", auto_correct: true
-  config.vm.network "forwarded_port", guest: 80, host: 8080, auto_correct: true
-  config.vm.network "forwarded_port", guest: 443, host: 8445, auto_correct: true
+  # Port forwarding for common services (bound strictly to loopback 127.0.0.1)
+  config.vm.network "forwarded_port", guest: 22, host: 2222, host_ip: "127.0.0.1", id: "ssh", auto_correct: true
+  config.vm.network "forwarded_port", guest: 80, host: 8080, host_ip: "127.0.0.1", auto_correct: true
+  config.vm.network "forwarded_port", guest: 443, host: 8445, host_ip: "127.0.0.1", auto_correct: true
   
   # Sync folders
   config.vm.synced_folder ".", "/vagrant", type: "rsync",

@@ -3,7 +3,7 @@
 
 storage_settings:
   monitoring:
-    email: "root"
+    email: "{{ security_admin_email }}"
     homehost: "<system>"
 
 filesystems:
@@ -35,7 +35,7 @@ filesystems:
     source: "UUID=8b5fd151-41c4-441b-8f51-250e7c94a89e"
     path: /mnt/wd_portable_hdd_3tb
     fstype: ext4
-    options: "defaults,nofail"
+    options: "defaults,nofail,nodev,nosuid,noexec"
     owner: root
     group: root
 
@@ -43,7 +43,7 @@ filesystems:
     source: "UUID=68b809bb-5242-4d2c-9537-e17f6b3b54aa"
     path: /mnt/sony_portable_hdd_1tb
     fstype: ext4
-    options: "defaults,nofail"
+    options: "defaults,nofail,nodev,nosuid,noexec"
     owner: root
     group: root
 

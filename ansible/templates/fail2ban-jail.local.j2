@@ -59,6 +59,9 @@ ignorecommand =
 
 # "bantime" is the number of seconds that a host is banned.
 bantime  = {{ fail2ban_bantime }}
+bantime.increment = true
+bantime.factor = 2
+bantime.maxtime = 5w
 
 # A host is banned if it has generated "maxretry" during the last "findtime"
 # seconds.
@@ -130,7 +133,7 @@ filter = %(__name__)s[mode=%(mode)s]
 
 # Destination email address used solely for the interpolations in
 # jail.{conf,local,d/*} configuration files.
-destemail = root@localhost
+destemail = {{ security_admin_email }}
 
 # Sender email address used solely for some actions
 sender = root@<fq-hostname>
@@ -160,7 +163,7 @@ fail2ban_agent = Fail2Ban/%(fail2ban_version)s
 # iptables-multiport, shorewall, etc) It is used to define
 # action_* variables. Can be overridden globally or per
 # section within jail.local file
-banaction = iptables-multiport
+banaction = ufw
 banaction_allports = iptables-allports
 
 # The simplest action to take: ban only
@@ -699,11 +702,12 @@ logpath  = /var/log/mongodb/mongodb.log
 # 2. Increase dbpurgeage defined in fail2ban.conf to e.g. 648000 (7.5 days)
 #    to maintain entries for failed logins for sufficient amount of time
 [recidive]
-
+enabled  = true
 logpath  = /var/log/fail2ban.log
 banaction = %(banaction_allports)s
 bantime  = 1w
 findtime = 1d
+maxretry = 3
 
 # Generic filter for PAM. Has to be used with action which bans all
 # ports such as iptables-allports, shorewall
@@ -814,7 +818,7 @@ backend = %(syslog_backend)s
 port    = http,https
 logpath = %(apache_error_log)s
 
-# Rishab's Custom Config
+# Custom Jails Configuration
 {% for jail in fail2ban_jails %}
 [{{ jail.name }}]
 enabled  = {{ jail.enabled | default(true) | lower }}
